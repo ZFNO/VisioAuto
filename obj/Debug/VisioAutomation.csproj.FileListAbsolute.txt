@@ -1,0 +1,8 @@
+C:\Users\L\Docs\VisioAutomation\bin\Debug\VisioAutomation.exe
+C:\Users\L\Docs\VisioAutomation\bin\Debug\VisioAutomation.pdb
+C:\Users\L\Docs\VisioAutomation\bin\Debug\stdole.dll
+C:\Users\L\Docs\VisioAutomation\obj\Debug\VisioAutomation.csproj.AssemblyReference.cache
+C:\Users\L\Docs\VisioAutomation\obj\Debug\VisioAutomation.csproj.CoreCompileInputs.cache
+C:\Users\L\Docs\VisioAutomation\obj\Debug\VisioAut.E3EB2ABE.Up2Date
+C:\Users\L\Docs\VisioAutomation\obj\Debug\VisioAutomation.exe
+C:\Users\L\Docs\VisioAutomation\obj\Debug\VisioAutomation.pdb
