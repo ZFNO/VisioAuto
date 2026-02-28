@@ -1,3 +1,5 @@
+*.ico
+*.png
 *.exe
 bin
 *.bat
