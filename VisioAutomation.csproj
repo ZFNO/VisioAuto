@@ -2,10 +2,11 @@
 <Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <AssemblyTitle>VisioAutomation</AssemblyTitle>
-    <Company>Your Publisher Name</Company>
-    <Authors>Your Name</Authors>
+    <Company>ZFNO Industries</Company>
+    <Authors>Mark Laurence Ong</Authors>
     <Product>VisioAutomation</Product>
-    <Copyright>Copyright © Your Publisher Name 2026</Copyright>
+    <Copyright>© Mark Laurence Ong 2026</Copyright>
+    <Guid>c7c3c70c-9d40-40b8-9511-9e8d0bb3ac33</Guid>
 
     <ApplicationIcon>Va.ico</ApplicationIcon>
 
@@ -21,7 +22,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>VisioAutomation</RootNamespace>
     <AssemblyName>VisioAutomation</AssemblyName>
-
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
 
@@ -34,7 +35,7 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Windows.Forms" />
-
+    <Compile Include="Properties\AssemblyInfo.cs" />
     <Reference Include="Microsoft.Office.Interop.Visio">
       <HintPath>C:\Program Files (x86)\Microsoft Office\root\Visio 16\Visio.Interop.dll</HintPath>
     </Reference>
