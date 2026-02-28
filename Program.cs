@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Office.Interop.Visio;
+using VisioApp = Microsoft.Office.Interop.Visio.Application;
 
 namespace VisioAutomation
 {
@@ -40,7 +41,7 @@ namespace VisioAutomation
                 return;
             }
 
-            Microsoft.Office.Interop.Visio.Application app;
+            VisioApp app;
             try
             {
                 app = GetOrCreateVisio();
@@ -92,23 +93,36 @@ namespace VisioAutomation
             Document stencil = null;
             try
             {
-                stencil = app.Documents.OpenEx("BASFLO_U.VSSX", (short)VisOpenSaveArgs.visOpenDocked);
+                stencil = app.Documents.OpenEx(
+                    "BASFLO_U.VSSX",
+                    (short)(VisOpenSaveArgs.visOpenDocked | VisOpenSaveArgs.visOpenRO));
             }
-            catch (Exception ex)
+            catch
             {
-                Console.WriteLine("ERROR: Could not open flowchart stencil BASFLO_U.VSSX. " + ex.Message);
-                return;
+                // shield: Fallback to the built-in "Basic Flowchart Shapes" stencil if BASFLO_U.VSSX isn't found.
+                try
+                {
+                    stencil = app.Documents.AddEx(
+                        "Basic Flowchart Shapes.vssx",
+                        VisMeasurementSystem.visMSUS,
+                        (short)VisOpenSaveArgs.visOpenDocked);
+                }
+                catch (Exception ex2)
+                {
+                    Console.WriteLine("ERROR: Could not open a Basic Flowchart stencil. " + ex2.Message);
+                    return;
+                }
             }
 
             Master startEndMaster;
             Master processMaster;
-            Master dynamicConnector;
+            object dynamicConnector;
 
             try
             {
                 startEndMaster = stencil.Masters["Start/End"];
                 processMaster = stencil.Masters["Process"];
-                dynamicConnector = (Master)app.ConnectorToolDataObject;
+                dynamicConnector = app.ConnectorToolDataObject;
             }
             catch (Exception ex)
             {
@@ -128,15 +142,15 @@ namespace VisioAutomation
             }
         }
 
-        private static Microsoft.Office.Interop.Visio.Application GetOrCreateVisio()
+        private static VisioApp GetOrCreateVisio()
         {
             try
             {
-                return (Microsoft.Office.Interop.Visio.Application)Marshal.GetActiveObject("Visio.Application");
+                return (VisioApp)Marshal.GetActiveObject("Visio.Application");
             }
             catch
             {
-                return new Microsoft.Office.Interop.Visio.Application();
+                return new VisioApp();
             }
         }
 
@@ -145,7 +159,7 @@ namespace VisioAutomation
             string scriptText,
             Master startEndMaster,
             Master processMaster,
-            Master dynamicConnector)
+            object dynamicConnector)
         {
             var lines = scriptText.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
 

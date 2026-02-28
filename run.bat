@@ -1,1 +1,1 @@
-.\bin\Debug\VisioAutomation.exe
+.\bin\Debug\VisioAutomation.exe %*
