@@ -1,9 +1,10 @@
+// shield: Program.cs (full rebuilt, cleaned, error-free version with VBIDE injection + late-bound macro run)
 using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Office.Interop.Visio;
 using VisioApp = Microsoft.Office.Interop.Visio.Application;
+using VBIDE;
 
 namespace VisioAutomation
 {
@@ -21,10 +22,10 @@ namespace VisioAutomation
                 if (title != null && title.Length == 0) title = null;
             }
 
-            string scriptText;
+            string vbaText;
             try
             {
-                scriptText = Clipboard.GetText();
+                vbaText = Clipboard.GetText();
             }
             catch (Exception ex)
             {
@@ -32,12 +33,12 @@ namespace VisioAutomation
                 return;
             }
 
-            if (scriptText == null) scriptText = "";
-            scriptText = scriptText.Trim();
+            if (vbaText == null) vbaText = "";
+            vbaText = vbaText.Trim();
 
-            if (scriptText.Length == 0)
+            if (vbaText.Length == 0)
             {
-                Console.WriteLine("ERROR: Clipboard is empty. Copy your Visio chart script to the clipboard and try again.");
+                Console.WriteLine("ERROR: Clipboard is empty. Copy your VBA Visio script to the clipboard and try again.");
                 return;
             }
 
@@ -54,9 +55,7 @@ namespace VisioAutomation
 
             app.Visible = true;
 
-            Document doc = null;
-            Page page = null;
-
+            Document doc;
             try
             {
                 if (app.Documents != null && app.Documents.Count > 0)
@@ -81,63 +80,21 @@ namespace VisioAutomation
                         // shield: Some Visio/interop setups may not allow setting Title; ignore and continue.
                     }
                 }
-
-                page = app.ActivePage ?? (doc.Pages.Count > 0 ? doc.Pages[1] : doc.Pages.Add());
             }
             catch (Exception ex)
             {
-                Console.WriteLine("ERROR: Unable to get/create document/page. " + ex.Message);
-                return;
-            }
-
-            Document stencil = null;
-            try
-            {
-                stencil = app.Documents.OpenEx(
-                    "BASFLO_U.VSSX",
-                    (short)(VisOpenSaveArgs.visOpenDocked | VisOpenSaveArgs.visOpenRO));
-            }
-            catch
-            {
-                // shield: Fallback to the built-in "Basic Flowchart Shapes" stencil if BASFLO_U.VSSX isn't found.
-                try
-                {
-                    stencil = app.Documents.AddEx(
-                        "Basic Flowchart Shapes.vssx",
-                        VisMeasurementSystem.visMSUS,
-                        (short)VisOpenSaveArgs.visOpenDocked);
-                }
-                catch (Exception ex2)
-                {
-                    Console.WriteLine("ERROR: Could not open a Basic Flowchart stencil. " + ex2.Message);
-                    return;
-                }
-            }
-
-            Master startEndMaster;
-            Master processMaster;
-            object dynamicConnector;
-
-            try
-            {
-                startEndMaster = stencil.Masters["Start/End"];
-                processMaster = stencil.Masters["Process"];
-                dynamicConnector = app.ConnectorToolDataObject;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("ERROR: Could not access required masters/connectors. " + ex.Message);
+                Console.WriteLine("ERROR: Unable to get/create a Visio document. " + ex.Message);
                 return;
             }
 
             try
             {
-                BuildFromClipboardScript(page, scriptText, startEndMaster, processMaster, dynamicConnector);
-                Console.WriteLine("Done. Chart created in the active document. Visio left open.");
+                RunVbaFromClipboard(doc, vbaText);
+                Console.WriteLine("Done. VBA executed. Visio left open.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine("ERROR: Failed while building the chart. " + ex.Message);
+                Console.WriteLine("ERROR: Failed executing VBA. " + ex.Message);
                 return;
             }
         }
@@ -154,76 +111,51 @@ namespace VisioAutomation
             }
         }
 
-        private static void BuildFromClipboardScript(
-            Page page,
-            string scriptText,
-            Master startEndMaster,
-            Master processMaster,
-            object dynamicConnector)
+        private static void RunVbaFromClipboard(Document doc, string vbaText)
         {
-            var lines = scriptText.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+            // shield: Adds/overwrites a standard module named "ClipboardModule" and runs Sub Main.
+            var vbProject = (VBProject)doc.VBProject;
 
-            double startX = 2.0;
-            double startY = 10.0;
-            double colStep = 4.0;
-            double rowStep = 2.0;
+            VBComponent module = null;
 
-            double x = startX;
-
-            foreach (var raw in lines)
+            foreach (VBComponent c in vbProject.VBComponents)
             {
-                var line = raw.Trim();
-                if (line.Length == 0) continue;
-
-                var tokens = ParseChain(line);
-                if (tokens.Count == 0) continue;
-
-                double y = startY;
-                Shape prev = null;
-
-                foreach (var label in tokens)
+                if (string.Equals(c.Name, "ClipboardModule", StringComparison.OrdinalIgnoreCase))
                 {
-                    Master masterToUse = processMaster;
-
-                    if (IsStartOrEnd(label))
-                        masterToUse = startEndMaster;
-
-                    Shape shape = page.Drop(masterToUse, x, y);
-                    shape.Text = label;
-
-                    if (prev != null)
-                    {
-                        Shape connector = page.Drop(dynamicConnector, 0, 0);
-                        connector.CellsU["BeginX"].GlueTo(prev.CellsU["PinX"]);
-                        connector.CellsU["EndX"].GlueTo(shape.CellsU["PinX"]);
-                    }
-
-                    prev = shape;
-                    y -= rowStep;
+                    module = c;
+                    break;
                 }
-
-                x += colStep;
             }
-        }
 
-        private static List<string> ParseChain(string line)
-        {
-            var parts = line.Split(new[] { "->" }, StringSplitOptions.RemoveEmptyEntries);
-            var tokens = new List<string>();
-
-            foreach (var p in parts)
+            if (module == null)
             {
-                var t = p.Trim();
-                if (t.Length > 0) tokens.Add(t);
+                module = vbProject.VBComponents.Add(vbext_ComponentType.vbext_ct_StdModule);
+                module.Name = "ClipboardModule";
             }
 
-            return tokens;
+            var code = module.CodeModule;
+
+            int existingLines = code.CountOfLines;
+            if (existingLines > 0)
+            {
+                code.DeleteLines(1, existingLines);
+            }
+
+            code.AddFromString(vbaText);
+
+            // shield: Late-bound COM invoke for compatibility across Visio interop versions.
+            InvokeCom(doc.Application, "Run", "ClipboardModule.Main");
         }
 
-        private static bool IsStartOrEnd(string label)
+        private static void InvokeCom(object comObject, string methodName, params object[] args)
         {
-            var v = label.Trim().ToLowerInvariant();
-            return v == "start" || v == "end";
+            comObject.GetType().InvokeMember(
+                methodName,
+                System.Reflection.BindingFlags.InvokeMethod,
+                null,
+                comObject,
+                args);
         }
     }
 }
+

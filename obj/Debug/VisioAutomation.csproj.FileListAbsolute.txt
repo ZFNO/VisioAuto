@@ -6,3 +6,13 @@ C:\Users\L\Docs\VisioAutomation\obj\Debug\VisioAutomation.csproj.CoreCompileInpu
 C:\Users\L\Docs\VisioAutomation\obj\Debug\VisioAut.E3EB2ABE.Up2Date
 C:\Users\L\Docs\VisioAutomation\obj\Debug\VisioAutomation.exe
 C:\Users\L\Docs\VisioAutomation\obj\Debug\VisioAutomation.pdb
+C:\Users\L\Docs\VisioAutomation2\obj\Debug\VisioAutomation.csproj.AssemblyReference.cache
+C:\Users\L\Docs\VisioAutomation2\obj\Debug\VisioAutomation.csproj.CoreCompileInputs.cache
+C:\Users\L\Docs\VisioAutomation2\obj\Debug\VisioAutomation.exe
+C:\Users\L\Docs\VisioAutomation2\obj\Debug\VisioAutomation.pdb
+C:\Users\L\Docs\VisioAutomation2\obj\Debug\Interop.VBIDE.dll
+C:\Users\L\Docs\VisioAutomation2\obj\Debug\VisioAutomation.csproj.ResolveComReference.cache
+C:\Users\L\Docs\VisioAutomation2\bin\Debug\VisioAutomation.exe
+C:\Users\L\Docs\VisioAutomation2\bin\Debug\VisioAutomation.pdb
+C:\Users\L\Docs\VisioAutomation2\bin\Debug\stdole.dll
+C:\Users\L\Docs\VisioAutomation2\obj\Debug\VisioAut.E3EB2ABE.Up2Date
