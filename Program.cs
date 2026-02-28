@@ -1,10 +1,9 @@
-// shield: Program.cs (full rebuilt, cleaned, error-free version with VBIDE injection + late-bound macro run)
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Office.Interop.Visio;
 using VisioApp = Microsoft.Office.Interop.Visio.Application;
-using VBIDE;
 
 namespace VisioAutomation
 {
@@ -22,10 +21,10 @@ namespace VisioAutomation
                 if (title != null && title.Length == 0) title = null;
             }
 
-            string vbaText;
+            string scriptText;
             try
             {
-                vbaText = Clipboard.GetText();
+                scriptText = Clipboard.GetText();
             }
             catch (Exception ex)
             {
@@ -33,12 +32,12 @@ namespace VisioAutomation
                 return;
             }
 
-            if (vbaText == null) vbaText = "";
-            vbaText = vbaText.Trim();
+            if (scriptText == null) scriptText = "";
+            scriptText = scriptText.Trim();
 
-            if (vbaText.Length == 0)
+            if (scriptText.Length == 0)
             {
-                Console.WriteLine("ERROR: Clipboard is empty. Copy your VBA Visio script to the clipboard and try again.");
+                Console.WriteLine("ERROR: Clipboard is empty. Copy your chart script to the clipboard and try again.");
                 return;
             }
 
@@ -55,7 +54,9 @@ namespace VisioAutomation
 
             app.Visible = true;
 
-            Document doc;
+            Document doc = null;
+            Page page = null;
+
             try
             {
                 if (app.Documents != null && app.Documents.Count > 0)
@@ -80,21 +81,50 @@ namespace VisioAutomation
                         // shield: Some Visio/interop setups may not allow setting Title; ignore and continue.
                     }
                 }
+
+                page = app.ActivePage ?? (doc.Pages.Count > 0 ? doc.Pages[1] : doc.Pages.Add());
             }
             catch (Exception ex)
             {
-                Console.WriteLine("ERROR: Unable to get/create a Visio document. " + ex.Message);
+                Console.WriteLine("ERROR: Unable to get/create document/page. " + ex.Message);
+                return;
+            }
+
+            Document stencil;
+            try
+            {
+                stencil = OpenAnyBasicFlowchartStencil(app);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("ERROR: Could not open a Basic Flowchart stencil. " + ex.Message);
+                return;
+            }
+
+            Master startEndMaster;
+            Master processMaster;
+            object dynamicConnector;
+
+            try
+            {
+                startEndMaster = TryGetMaster(stencil, "Start/End", "Start-End", "Terminator");
+                processMaster = TryGetMaster(stencil, "Process", "Process (rectangle)");
+                dynamicConnector = app.ConnectorToolDataObject;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("ERROR: Could not access required masters/connectors. " + ex.Message);
                 return;
             }
 
             try
             {
-                RunVbaFromClipboard(doc, vbaText);
-                Console.WriteLine("Done. VBA executed. Visio left open.");
+                BuildForkableChartFromClipboard(page, scriptText, startEndMaster, processMaster, dynamicConnector);
+                Console.WriteLine("Done. Chart created in the active document. Visio left open.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine("ERROR: Failed executing VBA. " + ex.Message);
+                Console.WriteLine("ERROR: Failed while building the chart. " + ex.Message);
                 return;
             }
         }
@@ -111,51 +141,137 @@ namespace VisioAutomation
             }
         }
 
-        private static void RunVbaFromClipboard(Document doc, string vbaText)
+        private static Document OpenAnyBasicFlowchartStencil(VisioApp app)
         {
-            // shield: Adds/overwrites a standard module named "ClipboardModule" and runs Sub Main.
-            var vbProject = (VBProject)doc.VBProject;
-
-            VBComponent module = null;
-
-            foreach (VBComponent c in vbProject.VBComponents)
+            // shield: Try common stencil names; Visio resolves installed stencils by name.
+            // shield: This avoids hardcoding a filesystem path.
+            var candidates = new[]
             {
-                if (string.Equals(c.Name, "ClipboardModule", StringComparison.OrdinalIgnoreCase))
+                "BASFLO_U.VSSX",
+                "BASFLO_U.VSS",
+                "Basic Flowchart Shapes.vssx",
+                "Basic Flowchart Shapes.vss",
+                "Basic Flowchart Shapes (US units).vssx",
+                "Basic Flowchart Shapes (US units).vss"
+            };
+
+            foreach (var name in candidates)
+            {
+                try
                 {
-                    module = c;
-                    break;
+                    return app.Documents.OpenEx(name, (short)(VisOpenSaveArgs.visOpenDocked | VisOpenSaveArgs.visOpenRO));
+                }
+                catch
+                {
                 }
             }
 
-            if (module == null)
-            {
-                module = vbProject.VBComponents.Add(vbext_ComponentType.vbext_ct_StdModule);
-                module.Name = "ClipboardModule";
-            }
-
-            var code = module.CodeModule;
-
-            int existingLines = code.CountOfLines;
-            if (existingLines > 0)
-            {
-                code.DeleteLines(1, existingLines);
-            }
-
-            code.AddFromString(vbaText);
-
-            // shield: Late-bound COM invoke for compatibility across Visio interop versions.
-            InvokeCom(doc.Application, "Run", "ClipboardModule.Main");
+            throw new Exception("None of the known Basic Flowchart stencil names could be opened on this machine.");
         }
 
-        private static void InvokeCom(object comObject, string methodName, params object[] args)
+        private static Master TryGetMaster(Document stencil, params string[] names)
         {
-            comObject.GetType().InvokeMember(
-                methodName,
-                System.Reflection.BindingFlags.InvokeMethod,
-                null,
-                comObject,
-                args);
+            foreach (var n in names)
+            {
+                try
+                {
+                    return stencil.Masters[n];
+                }
+                catch
+                {
+                }
+            }
+
+            throw new Exception("Master not found. Tried: " + string.Join(", ", names));
+        }
+
+        private static void BuildForkableChartFromClipboard(
+            Page page,
+            string scriptText,
+            Master startEndMaster,
+            Master processMaster,
+            object dynamicConnector)
+        {
+            var lines = scriptText.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+
+            var chains = new List<List<string>>();
+            foreach (var raw in lines)
+            {
+                var line = raw.Trim();
+                if (line.Length == 0) continue;
+
+                var tokens = ParseChain(line);
+                if (tokens.Count > 0) chains.Add(tokens);
+            }
+
+            if (chains.Count == 0)
+                throw new Exception("No valid lines found.");
+
+            var nodes = new Dictionary<string, Shape>(StringComparer.OrdinalIgnoreCase);
+
+            double startX = 2.0;
+            double startY = 10.0;
+            double colStep = 3.5;
+            double rowStep = 1.5;
+
+            for (int i = 0; i < chains.Count; i++)
+            {
+                var tokens = chains[i];
+
+                double x = startX + (i * colStep);
+                double y = startY;
+
+                Shape prev = null;
+
+                for (int t = 0; t < tokens.Count; t++)
+                {
+                    var label = tokens[t];
+
+                    Shape current;
+                    if (!nodes.TryGetValue(label, out current))
+                    {
+                        Master masterToUse = processMaster;
+
+                        if (IsStartOrEnd(label))
+                            masterToUse = startEndMaster;
+
+                        current = page.Drop(masterToUse, x, y);
+                        current.Text = label;
+
+                        nodes[label] = current;
+                    }
+
+                    if (prev != null)
+                    {
+                        Shape connector = page.Drop(dynamicConnector, 0, 0);
+                        connector.CellsU["BeginX"].GlueTo(prev.CellsU["PinX"]);
+                        connector.CellsU["EndX"].GlueTo(current.CellsU["PinX"]);
+                    }
+
+                    prev = current;
+                    y -= rowStep;
+                }
+            }
+        }
+
+        private static List<string> ParseChain(string line)
+        {
+            var parts = line.Split(new[] { "->" }, StringSplitOptions.RemoveEmptyEntries);
+            var tokens = new List<string>();
+
+            foreach (var p in parts)
+            {
+                var t = p.Trim();
+                if (t.Length > 0) tokens.Add(t);
+            }
+
+            return tokens;
+        }
+
+        private static bool IsStartOrEnd(string label)
+        {
+            var v = label.Trim().ToLowerInvariant();
+            return v == "start" || v == "end";
         }
     }
 }
-
